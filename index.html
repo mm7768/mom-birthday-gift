@@ -1,0 +1,1078 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>黄女士，生日快乐 🎂</title>
+  <style>
+    :root {
+      --bg-top: #090b1a;
+      --bg-mid: #161028;
+      --bg-bot: #24132b;
+      --gold: #f7d070;
+      --gold-deep: #d49b35;
+      --rose: #ff7a9e;
+      --cream: #fff6e8;
+      --card-bg: rgba(24, 17, 40, 0.72);
+      --card-border: rgba(247, 208, 112, 0.35);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: linear-gradient(165deg, var(--bg-top) 0%, var(--bg-mid) 52%, var(--bg-bot) 100%);
+      color: var(--cream);
+      font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+      user-select: none;
+    }
+
+    /* Background stars & fireworks canvas */
+    #fireworksCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    /* Soft ambient glow */
+    .ambient-glow {
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(circle at 50% 45%, rgba(247, 208, 112, 0.10) 0%, transparent 55%),
+        radial-gradient(circle at 20% 80%, rgba(255, 122, 158, 0.08) 0%, transparent 45%),
+        radial-gradient(circle at 80% 20%, rgba(125, 168, 255, 0.08) 0%, transparent 45%);
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    /* Top bar controls */
+    .top-bar {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    .badge-date {
+      pointer-events: auto;
+      font-size: 12px;
+      letter-spacing: 1.5px;
+      color: rgba(255, 246, 232, 0.72);
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 6px 12px;
+      border-radius: 999px;
+      backdrop-filter: blur(8px);
+    }
+
+    .music-btn {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13px;
+      color: var(--cream);
+      background: rgba(255, 255, 255, 0.10);
+      border: 1px solid rgba(247, 208, 112, 0.4);
+      padding: 7px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      transition: transform 0.2s ease, background 0.2s ease;
+    }
+
+    .music-btn:hover {
+      background: rgba(255, 255, 255, 0.16);
+      transform: translateY(-1px);
+    }
+
+    .music-bars {
+      display: inline-flex;
+      align-items: flex-end;
+      gap: 2px;
+      height: 12px;
+    }
+
+    .music-bars span {
+      width: 2.5px;
+      height: 4px;
+      background: var(--gold);
+      border-radius: 2px;
+      transition: height 0.2s ease;
+    }
+
+    .music-btn.playing .music-bars span:nth-child(1) { animation: bar 0.8s ease-in-out infinite 0s; }
+    .music-btn.playing .music-bars span:nth-child(2) { animation: bar 0.8s ease-in-out infinite 0.2s; }
+    .music-btn.playing .music-bars span:nth-child(3) { animation: bar 0.8s ease-in-out infinite 0.4s; }
+
+    @keyframes bar {
+      0%, 100% { height: 4px; }
+      50% { height: 12px; }
+    }
+
+    /* Main stage */
+    .stage {
+      position: relative;
+      z-index: 10;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 68px 20px 32px;
+    }
+
+    /* Layer progress dots */
+    .layer-progress {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .layer-dot {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid rgba(247, 208, 112, 0.3);
+      background: rgba(255, 255, 255, 0.06);
+      color: rgba(255, 246, 232, 0.45);
+      transition: all 0.35s ease;
+      cursor: default;
+    }
+
+    .layer-dot.unlocked {
+      border-color: var(--gold);
+      background: rgba(247, 208, 112, 0.18);
+      color: var(--gold);
+      cursor: pointer;
+    }
+
+    .layer-dot.active {
+      background: linear-gradient(135deg, #f9dc8b, #d89a2b);
+      color: #231407;
+      box-shadow: 0 0 14px rgba(247, 208, 112, 0.55);
+      transform: scale(1.1);
+    }
+
+    /* Message Card */
+    .message-card-wrap {
+      width: 100%;
+      max-width: 520px;
+      min-height: 150px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 20px;
+    }
+
+    .message-card {
+      width: 100%;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 22px;
+      padding: 24px 26px;
+      backdrop-filter: blur(14px);
+      box-shadow:
+        0 18px 45px rgba(0, 0, 0, 0.45),
+        inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      text-align: center;
+      opacity: 0;
+      transform: translateY(14px) scale(0.97);
+      transition: opacity 0.45s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+      display: none;
+    }
+
+    .message-card.visible {
+      display: block;
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    .layer-tag {
+      display: inline-block;
+      font-size: 11px;
+      letter-spacing: 2px;
+      color: var(--gold);
+      background: rgba(247, 208, 112, 0.12);
+      border: 1px solid rgba(247, 208, 112, 0.3);
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+
+    .message-text {
+      font-size: clamp(17px, 4.2vw, 21px);
+      line-height: 1.8;
+      color: var(--cream);
+      font-weight: 500;
+      letter-spacing: 0.4px;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+    }
+
+    .message-text .highlight {
+      color: var(--gold);
+      font-weight: 700;
+    }
+
+    .signature-box {
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px dashed rgba(247, 208, 112, 0.32);
+      display: none;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+      animation: fadeUp 0.8s ease forwards;
+    }
+
+    .signature-box.show {
+      display: flex;
+    }
+
+    .signature-name {
+      font-size: 16px;
+      color: var(--gold);
+      font-weight: 600;
+      letter-spacing: 0.5px;
+    }
+
+    .signature-date {
+      font-size: 13px;
+      color: rgba(255, 246, 232, 0.65);
+      letter-spacing: 1.5px;
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Multi-layer Gift Box */
+    .gift-area {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.25s ease;
+    }
+
+    .gift-area:active {
+      transform: scale(0.95);
+    }
+
+    .gift-aura {
+      position: absolute;
+      width: 220px;
+      height: 220px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(247, 208, 112, 0.28) 0%, rgba(255, 122, 158, 0.08) 50%, transparent 72%);
+      filter: blur(8px);
+      animation: pulseAura 2.6s ease-in-out infinite;
+      pointer-events: none;
+    }
+
+    @keyframes pulseAura {
+      0%, 100% { transform: scale(0.95); opacity: 0.75; }
+      50% { transform: scale(1.08); opacity: 1; }
+    }
+
+    .gift-box-wrapper {
+      position: relative;
+      width: 158px;
+      height: 158px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      animation: floatBox 3.2s ease-in-out infinite;
+      transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    @keyframes floatBox {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-8px); }
+    }
+
+    .gift-box-wrapper.shake {
+      animation: unwrapShake 0.48s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+    }
+
+    @keyframes unwrapShake {
+      0% { transform: scale(1) rotate(0deg); }
+      20% { transform: scale(1.08) rotate(-5deg); }
+      45% { transform: scale(1.12) rotate(5deg); }
+      70% { transform: scale(0.94) rotate(-2deg); }
+      100% { transform: scale(1) rotate(0deg); }
+    }
+
+    /* Visual nested gift box */
+    .gift-box {
+      position: relative;
+      width: 132px;
+      height: 112px;
+      border-radius: 14px;
+      background: var(--box-grad, linear-gradient(145deg, #d83b5c, #991f3d));
+      box-shadow:
+        0 18px 36px rgba(0, 0, 0, 0.5),
+        inset 0 -8px 18px rgba(0, 0, 0, 0.25),
+        inset 0 2px 6px rgba(255, 255, 255, 0.25);
+      transition: all 0.45s ease;
+    }
+
+    /* Vertical ribbon */
+    .gift-box::before {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 0;
+      transform: translateX(-50%);
+      width: 22px;
+      height: 100%;
+      background: linear-gradient(90deg, #e7b54c, #ffe394, #d99c2c);
+      box-shadow: 0 0 10px rgba(247, 208, 112, 0.35);
+    }
+
+    /* Horizontal ribbon */
+    .gift-box::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 0;
+      transform: translateY(-50%);
+      width: 100%;
+      height: 18px;
+      background: linear-gradient(180deg, #ffe394, #e7b54c, #c88b20);
+      opacity: 0.92;
+    }
+
+    /* Gift lid */
+    .gift-lid {
+      position: absolute;
+      top: -16px;
+      left: -8px;
+      width: calc(100% + 16px);
+      height: 30px;
+      border-radius: 10px;
+      background: var(--lid-grad, linear-gradient(145deg, #e94d6f, #aa2445));
+      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.35), inset 0 2px 4px rgba(255, 255, 255, 0.3);
+      z-index: 3;
+      transition: transform 0.42s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .gift-lid::before {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 0;
+      transform: translateX(-50%);
+      width: 24px;
+      height: 100%;
+      background: linear-gradient(90deg, #e7b54c, #ffe394, #d99c2c);
+    }
+
+    .gift-box-wrapper.opening .gift-lid {
+      transform: translateY(-28px) rotate(-10deg);
+    }
+
+    /* Bow */
+    .gift-bow {
+      position: absolute;
+      top: -34px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 60px;
+      height: 28px;
+      z-index: 4;
+      pointer-events: none;
+    }
+
+    .bow-loop {
+      position: absolute;
+      width: 28px;
+      height: 22px;
+      border: 5px solid #ffd978;
+      border-radius: 50% 50% 0 50%;
+      background: rgba(247, 208, 112, 0.25);
+    }
+
+    .bow-loop.left {
+      left: 2px;
+      transform: rotate(22deg);
+    }
+
+    .bow-loop.right {
+      right: 2px;
+      border-radius: 50% 50% 50% 0;
+      transform: rotate(-22deg);
+    }
+
+    .bow-knot {
+      position: absolute;
+      left: 50%;
+      bottom: 2px;
+      transform: translateX(-50%);
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #fff2be, #d89a2b);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+    }
+
+    /* Layer count badge on box */
+    .box-layer-badge {
+      position: absolute;
+      bottom: 10px;
+      right: 10px;
+      z-index: 5;
+      font-size: 11px;
+      font-weight: 700;
+      color: #2b1804;
+      background: linear-gradient(135deg, #ffe79e, #e4a638);
+      padding: 3px 8px;
+      border-radius: 999px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+    }
+
+    /* Final opened state: glowing golden heart / necklace keepsake */
+    .final-keepsake {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      animation: fadeUp 0.7s ease forwards;
+    }
+
+    .final-keepsake.show {
+      display: flex;
+    }
+
+    .keepsake-icon {
+      width: 84px;
+      height: 84px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, rgba(255, 232, 163, 0.35), rgba(247, 208, 112, 0.08));
+      border: 1.5px solid rgba(247, 208, 112, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 38px;
+      box-shadow: 0 0 28px rgba(247, 208, 112, 0.35);
+      animation: pulseAura 2.4s ease-in-out infinite;
+    }
+
+    .hint-text {
+      margin-top: 16px;
+      font-size: 14px;
+      color: rgba(255, 246, 232, 0.82);
+      letter-spacing: 0.8px;
+      text-align: center;
+      animation: fadePulse 2s ease-in-out infinite;
+    }
+
+    @keyframes fadePulse {
+      0%, 100% { opacity: 0.65; }
+      50% { opacity: 1; }
+    }
+
+    .replay-btn {
+      margin-top: 10px;
+      background: rgba(247, 208, 112, 0.14);
+      border: 1px solid rgba(247, 208, 112, 0.45);
+      color: var(--gold);
+      padding: 8px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .replay-btn:hover {
+      background: rgba(247, 208, 112, 0.24);
+      transform: translateY(-1px);
+    }
+
+    /* Mobile adjustments */
+    @media (max-width: 480px) {
+      .message-card {
+        padding: 20px 18px;
+        border-radius: 18px;
+      }
+      .gift-box-wrapper {
+        width: 140px;
+        height: 140px;
+      }
+      .gift-box {
+        width: 118px;
+        height: 100px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="fireworksCanvas"></canvas>
+  <div class="ambient-glow"></div>
+
+  <div class="top-bar">
+    <div class="badge-date">2026 / 12 / 14</div>
+    <button class="music-btn" id="musicBtn" type="button" aria-label="切换钢琴生日歌">
+      <span class="music-bars"><span></span><span></span><span></span></span>
+      <span id="musicLabel">点击开启钢琴曲</span>
+    </button>
+  </div>
+
+  <main class="stage">
+    <div class="layer-progress" id="layerProgress" aria-label="礼物层数进度"></div>
+
+    <div class="message-card-wrap">
+      <div class="message-card visible" id="messageCard">
+        <div class="layer-tag" id="layerTag">一份给妈妈的惊喜礼物</div>
+        <div class="message-text" id="messageText">
+          里面一共藏了 <span class="highlight">5 层</span> 心意，<br />轻轻点击下面的礼物盒，一层一层拆开吧 ✨
+        </div>
+        <div class="signature-box" id="signatureBox">
+          <div class="signature-name">您的头疼儿子——黄宣齐....</div>
+          <div class="signature-date">2026/12/14</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="gift-area" id="giftArea" role="button" tabindex="0" aria-label="点击拆开礼物盒">
+      <div class="gift-aura"></div>
+      <div class="gift-box-wrapper" id="giftBoxWrapper">
+        <div class="gift-bow">
+          <div class="bow-loop left"></div>
+          <div class="bow-loop right"></div>
+          <div class="bow-knot"></div>
+        </div>
+        <div class="gift-box" id="giftBox">
+          <div class="gift-lid" id="giftLid"></div>
+          <span class="box-layer-badge" id="boxLayerBadge">第 1 层</span>
+        </div>
+      </div>
+
+      <div class="final-keepsake" id="finalKeepsake">
+        <div class="keepsake-icon">🎂</div>
+        <button class="replay-btn" id="replayBtn" type="button">再拆一次礼物</button>
+      </div>
+
+      <div class="hint-text" id="hintText">👆 点击礼物盒，拆开第 1 层</div>
+    </div>
+  </main>
+
+  <script>
+    // ================= 1. 礼物层数据 =================
+    const LAYERS = [
+      {
+        tag: "第 1 层 · 专属纪念日",
+        text: "黄女士，生日快乐，今天是您人生模拟器的第16436天",
+        boxGrad: "linear-gradient(145deg, #d83b5c, #991f3d)",
+        lidGrad: "linear-gradient(145deg, #e94d6f, #aa2445)",
+        scale: 1.0
+      },
+      {
+        tag: "第 2 层 · 岁月同行",
+        text: "很荣幸作为您的儿子陪伴您度过一段人生，共同创建属于我们的美好",
+        boxGrad: "linear-gradient(145deg, #c74b8b, #872357)",
+        lidGrad: "linear-gradient(145deg, #db5c9e, #9b2a65)",
+        scale: 0.94
+      },
+      {
+        tag: "第 3 层 · 满满福气",
+        text: "祝您永葆青春，万事顺心，八方来财，鸿运当头，笑口常开",
+        boxGrad: "linear-gradient(145deg, #9d4edd, #5a189a)",
+        lidGrad: "linear-gradient(145deg, #b565f2, #6f22b8)",
+        scale: 0.88
+      },
+      {
+        tag: "第 4 层 · 温柔祈愿",
+        text: "希望往后的您不必操心那么多事情，能为自己而活书写自己的精彩，也希望您能继续相伴我的人生",
+        boxGrad: "linear-gradient(145deg, #3b7dd8, #1f4e99)",
+        lidGrad: "linear-gradient(145deg, #5291ea, #295eb3)",
+        scale: 0.82
+      },
+      {
+        tag: "第 5 层 · 儿子的约定",
+        text: "由于儿子刚出社会，还没闯出个所以，暂时无以回馈母亲，将来儿子有能力必将送礼，毕竟儿子也想看到母亲收到儿子送的金链开心的样子",
+        boxGrad: "linear-gradient(145deg, #d99b26, #96640d)",
+        lidGrad: "linear-gradient(145deg, #f0b43c, #ad7412)",
+        scale: 0.76
+      }
+    ];
+
+    let unlockedCount = 0; // 0..5
+    let activeLayer = 0;   // 1..5 when viewing
+
+    const layerProgressEl = document.getElementById("layerProgress");
+    const messageCardEl = document.getElementById("messageCard");
+    const layerTagEl = document.getElementById("layerTag");
+    const messageTextEl = document.getElementById("messageText");
+    const signatureBoxEl = document.getElementById("signatureBox");
+    const giftAreaEl = document.getElementById("giftArea");
+    const giftBoxWrapperEl = document.getElementById("giftBoxWrapper");
+    const giftBoxEl = document.getElementById("giftBox");
+    const giftLidEl = document.getElementById("giftLid");
+    const boxLayerBadgeEl = document.getElementById("boxLayerBadge");
+    const finalKeepsakeEl = document.getElementById("finalKeepsake");
+    const hintTextEl = document.getElementById("hintText");
+    const replayBtnEl = document.getElementById("replayBtn");
+
+    function renderProgressDots() {
+      layerProgressEl.innerHTML = "";
+      for (let i = 1; i <= LAYERS.length; i++) {
+        const dot = document.createElement("button");
+        dot.type = "button";
+        dot.className = "layer-dot";
+        if (i <= unlockedCount) dot.classList.add("unlocked");
+        if (i === activeLayer) dot.classList.add("active");
+        dot.textContent = i;
+        dot.title = i <= unlockedCount ? `查看第 ${i} 层` : `第 ${i} 层未拆开`;
+        dot.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (i <= unlockedCount) {
+            showLayerCard(i);
+          }
+        });
+        layerProgressEl.appendChild(dot);
+      }
+    }
+
+    function showLayerCard(layerIndex) {
+      activeLayer = layerIndex;
+      const data = LAYERS[layerIndex - 1];
+      messageCardEl.classList.remove("visible");
+      void messageCardEl.offsetWidth;
+      layerTagEl.textContent = data.tag;
+      messageTextEl.textContent = data.text;
+      if (layerIndex === LAYERS.length) {
+        signatureBoxEl.classList.add("show");
+      } else {
+        signatureBoxEl.classList.remove("show");
+      }
+      messageCardEl.classList.add("visible");
+      renderProgressDots();
+    }
+
+    function updateGiftBoxAppearance() {
+      if (unlockedCount >= LAYERS.length) {
+        giftBoxWrapperEl.style.display = "none";
+        finalKeepsakeEl.classList.add("show");
+        hintTextEl.textContent = "✨ 5 层心意已全部拆开，点击上方数字可重温";
+        return;
+      }
+      const nextLayer = LAYERS[unlockedCount];
+      giftBoxWrapperEl.style.display = "flex";
+      finalKeepsakeEl.classList.remove("show");
+      giftBoxEl.style.setProperty("--box-grad", nextLayer.boxGrad);
+      giftLidEl.style.setProperty("--lid-grad", nextLayer.lidGrad);
+      giftBoxWrapperEl.style.transform = `scale(${nextLayer.scale})`;
+      boxLayerBadgeEl.textContent = `第 ${unlockedCount + 1} 层`;
+      hintTextEl.textContent = `👆 点击礼物盒，拆开第 ${unlockedCount + 1} 层`;
+    }
+
+    let isAnimatingUnwrap = false;
+
+    function handleOpenNextLayer() {
+      ensureMusicStarted();
+      if (isAnimatingUnwrap || unlockedCount >= LAYERS.length) return;
+
+      isAnimatingUnwrap = true;
+      giftBoxWrapperEl.classList.add("opening", "shake");
+      playUnwrapChime(unlockedCount);
+
+      // Launch celebratory fireworks burst
+      launchBurst(window.innerWidth * 0.5, window.innerHeight * 0.42, true);
+      setTimeout(() => launchBurst(window.innerWidth * 0.28, window.innerHeight * 0.32, false), 140);
+      setTimeout(() => launchBurst(window.innerWidth * 0.72, window.innerHeight * 0.30, false), 260);
+
+      setTimeout(() => {
+        unlockedCount++;
+        showLayerCard(unlockedCount);
+        giftBoxWrapperEl.classList.remove("opening", "shake");
+        updateGiftBoxAppearance();
+        isAnimatingUnwrap = false;
+      }, 380);
+    }
+
+    giftAreaEl.addEventListener("click", () => {
+      if (unlockedCount < LAYERS.length) {
+        handleOpenNextLayer();
+      }
+    });
+
+    giftAreaEl.addEventListener("keydown", (e) => {
+      if ((e.key === "Enter" || e.key === " ") && unlockedCount < LAYERS.length) {
+        e.preventDefault();
+        handleOpenNextLayer();
+      }
+    });
+
+    replayBtnEl.addEventListener("click", (e) => {
+      e.stopPropagation();
+      unlockedCount = 0;
+      activeLayer = 0;
+      signatureBoxEl.classList.remove("show");
+      messageCardEl.classList.remove("visible");
+      void messageCardEl.offsetWidth;
+      layerTagEl.textContent = "一份给妈妈的惊喜礼物";
+      messageTextEl.innerHTML = '里面一共藏了 <span class="highlight">5 层</span> 心意，<br />轻轻点击下面的礼物盒，一层一层拆开吧 ✨';
+      messageCardEl.classList.add("visible");
+      updateGiftBoxAppearance();
+      renderProgressDots();
+    });
+
+    renderProgressDots();
+    updateGiftBoxAppearance();
+
+    // ================= 2. 钢琴版《生日快乐》Web Audio 合成 =================
+    let audioCtx = null;
+    let masterGain = null;
+    let isPlayingMusic = false;
+    let musicLoopTimer = null;
+    let stepIndex = 0;
+
+    const musicBtn = document.getElementById("musicBtn");
+    const musicLabel = document.getElementById("musicLabel");
+
+    // 简谱/MIDI 音高 -> 频率
+    function midiToFreq(midi) {
+      return 440 * Math.pow(2, (midi - 69) / 12);
+    }
+
+    // 钢琴音色合成（基频 + 柔和泛音 + 自然包络）
+    function playPianoNote(midi, durationSec, volume = 0.24, delaySec = 0) {
+      if (!audioCtx || !isPlayingMusic) return;
+      const now = audioCtx.currentTime + delaySec;
+      const freq = midiToFreq(midi);
+
+      const noteGain = audioCtx.createGain();
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(Math.min(freq * 6, 4800), now);
+      filter.frequency.exponentialRampToValueAtTime(Math.max(freq * 1.8, 700), now + durationSec);
+
+      // 主音与泛音
+      const osc1 = audioCtx.createOscillator();
+      osc1.type = "triangle";
+      osc1.frequency.setValueAtTime(freq, now);
+
+      const osc2 = audioCtx.createOscillator();
+      osc2.type = "sine";
+      osc2.frequency.setValueAtTime(freq * 2, now);
+
+      const osc2Gain = audioCtx.createGain();
+      osc2Gain.gain.setValueAtTime(0.28, now);
+
+      const osc3 = audioCtx.createOscillator();
+      osc3.type = "sine";
+      osc3.frequency.setValueAtTime(freq * 3, now);
+
+      const osc3Gain = audioCtx.createGain();
+      osc3Gain.gain.setValueAtTime(0.08, now);
+
+      // 钢琴 ADSR 包络
+      noteGain.gain.setValueAtTime(0.0001, now);
+      noteGain.gain.linearRampToValueAtTime(volume, now + 0.015);
+      noteGain.gain.exponentialRampToValueAtTime(volume * 0.45, now + 0.22);
+      noteGain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec + 0.35);
+
+      osc1.connect(filter);
+      osc2.connect(osc2Gain);
+      osc2Gain.connect(filter);
+      osc3.connect(osc3Gain);
+      osc3Gain.connect(filter);
+
+      filter.connect(noteGain);
+      noteGain.connect(masterGain);
+
+      const stopTime = now + durationSec + 0.4;
+      osc1.start(now);
+      osc2.start(now);
+      osc3.start(now);
+      osc1.stop(stopTime);
+      osc2.stop(stopTime);
+      osc3.stop(stopTime);
+    }
+
+    // 拆礼物清脆叮咚音效
+    function playUnwrapChime(layerIdx) {
+      if (!audioCtx) return;
+      const chord = [72, 76, 79, 84];
+      const baseOffset = layerIdx * 2;
+      chord.forEach((n, idx) => {
+        playPianoNote(n + baseOffset, 0.35, 0.14, idx * 0.055);
+      });
+    }
+
+    // F 大调《祝你生日快乐》钢琴旋律 + 温柔左手和弦
+    // [旋律MIDI, 拍数(1拍=460ms), 左手和弦MIDI数组(可选)]
+    const BEAT = 0.46;
+    const SONG_SCORE = [
+      [60, 0.75, [41, 48, 53]], [60, 0.25], [62, 1.0], [60, 1.0], [65, 1.0], [64, 2.0, [48, 55, 60]],
+      [60, 0.75, [48, 55, 58]], [60, 0.25], [62, 1.0], [60, 1.0], [67, 1.0], [65, 2.0, [41, 48, 53]],
+      [60, 0.75, [41, 48, 53]], [60, 0.25], [72, 1.0], [69, 1.0], [65, 1.0, [46, 53, 58]], [64, 1.0], [62, 1.5],
+      [70, 0.75, [46, 53, 58]], [70, 0.25], [69, 1.0], [65, 1.0, [48, 55, 60]], [67, 1.0], [65, 2.4, [41, 48, 53]]
+    ];
+
+    function initAudio() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContextClass();
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = 0.78;
+        masterGain.connect(audioCtx.destination);
+      }
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume();
+      }
+    }
+
+    function scheduleNextNote() {
+      if (!isPlayingMusic) return;
+      const [melody, beats, chord] = SONG_SCORE[stepIndex];
+      const dur = beats * BEAT;
+
+      playPianoNote(melody, dur * 1.15, 0.25, 0);
+      if (chord) {
+        chord.forEach((bassNote, idx) => {
+          playPianoNote(bassNote, dur * 1.6, 0.11, idx * 0.04);
+        });
+      }
+
+      stepIndex = (stepIndex + 1) % SONG_SCORE.length;
+      musicLoopTimer = setTimeout(scheduleNextNote, dur * 1000);
+    }
+
+    function startMusic() {
+      initAudio();
+      if (isPlayingMusic) return;
+      isPlayingMusic = true;
+      musicBtn.classList.add("playing");
+      musicLabel.textContent = "钢琴生日歌 · 播放中";
+      scheduleNextNote();
+    }
+
+    function stopMusic() {
+      isPlayingMusic = false;
+      clearTimeout(musicLoopTimer);
+      musicBtn.classList.remove("playing");
+      musicLabel.textContent = "钢琴生日歌 · 已静音";
+    }
+
+    function ensureMusicStarted() {
+      if (!isPlayingMusic) {
+        startMusic();
+      }
+    }
+
+    musicBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (isPlayingMusic) {
+        stopMusic();
+      } else {
+        startMusic();
+      }
+    });
+
+    // ================= 3. 动态循环烟花 Canvas =================
+    const canvas = document.getElementById("fireworksCanvas");
+    const ctx = canvas.getContext("2d");
+    let cw = (canvas.width = window.innerWidth);
+    let ch = (canvas.height = window.innerHeight);
+
+    window.addEventListener("resize", () => {
+      cw = canvas.width = window.innerWidth;
+      ch = canvas.height = window.innerHeight;
+    });
+
+    const COLORS = [
+      "#ffd166", "#ff7a9e", "#ffb703", "#a8dadc",
+      "#ff9ebb", "#c77dff", "#ffe599", "#72efdd"
+    ];
+
+    const stars = Array.from({ length: 75 }, () => ({
+      x: Math.random(),
+      y: Math.random() * 0.78,
+      r: Math.random() * 1.5 + 0.4,
+      phase: Math.random() * Math.PI * 2,
+      speed: 0.015 + Math.random() * 0.025
+    }));
+
+    const rockets = [];
+    const particles = [];
+
+    function randomColor() {
+      return COLORS[Math.floor(Math.random() * COLORS.length)];
+    }
+
+    class Rocket {
+      constructor(targetX, targetY) {
+        this.x = targetX + (Math.random() - 0.5) * 60;
+        this.y = ch + 10;
+        this.tx = targetX;
+        this.ty = targetY;
+        const angle = Math.atan2(this.ty - this.y, this.tx - this.x);
+        const speed = 7.5 + Math.random() * 3.5;
+        this.vx = Math.cos(angle) * speed;
+        this.vy = Math.sin(angle) * speed;
+        this.color = randomColor();
+        this.trail = [];
+      }
+
+      update() {
+        this.trail.push({ x: this.x, y: this.y });
+        if (this.trail.length > 7) this.trail.shift();
+        this.x += this.vx;
+        this.y += this.vy;
+        this.vy += 0.06;
+
+        const dist = Math.hypot(this.tx - this.x, this.ty - this.y);
+        if (dist < 18 || this.vy >= -0.8) {
+          launchBurst(this.x, this.y, Math.random() < 0.3);
+          return false;
+        }
+        return true;
+      }
+
+      draw() {
+        ctx.beginPath();
+        for (let i = 0; i < this.trail.length; i++) {
+          const p = this.trail[i];
+          if (i === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        }
+        ctx.lineTo(this.x, this.y);
+        ctx.strokeStyle = this.color;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, 2.4, 0, Math.PI * 2);
+        ctx.fillStyle = "#fff7d6";
+        ctx.fill();
+      }
+    }
+
+    class Particle {
+      constructor(x, y, color, speed, angle) {
+        this.x = x;
+        this.y = y;
+        this.color = color;
+        this.vx = Math.cos(angle) * speed;
+        this.vy = Math.sin(angle) * speed;
+        this.alpha = 1;
+        this.decay = 0.011 + Math.random() * 0.014;
+        this.size = 1.6 + Math.random() * 2.2;
+        this.twinkle = Math.random() < 0.35;
+      }
+
+      update() {
+        this.vx *= 0.965;
+        this.vy *= 0.965;
+        this.vy += 0.045;
+        this.x += this.vx;
+        this.y += this.vy;
+        this.alpha -= this.decay;
+        return this.alpha > 0.02;
+      }
+
+      draw() {
+        const flicker = this.twinkle ? (0.55 + Math.random() * 0.45) : 1;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, this.alpha * flicker);
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+        ctx.fillStyle = this.color;
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = this.color;
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function launchBurst(x, y, isGrand) {
+      const count = isGrand ? 76 : 46;
+      const baseColor = randomColor();
+      const secondColor = randomColor();
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.2;
+        const speed = (isGrand ? 2.2 : 1.5) + Math.random() * (isGrand ? 5.2 : 4.0);
+        const color = i % 2 === 0 ? baseColor : secondColor;
+        particles.push(new Particle(x, y, color, speed, angle));
+      }
+    }
+
+    let lastAutoLaunch = 0;
+
+    function animateFireworks(ts) {
+      // Trail fade effect
+      ctx.fillStyle = "rgba(11, 12, 28, 0.22)";
+      ctx.fillRect(0, 0, cw, ch);
+
+      // Draw twinkling stars
+      for (const s of stars) {
+        s.phase += s.speed;
+        const a = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(s.phase));
+        ctx.fillStyle = `rgba(255, 245, 220, ${a})`;
+        ctx.beginPath();
+        ctx.arc(s.x * cw, s.y * ch, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Periodically launch rockets
+      if (ts - lastAutoLaunch > 850) {
+        lastAutoLaunch = ts;
+        const tx = cw * (0.15 + Math.random() * 0.7);
+        const ty = ch * (0.14 + Math.random() * 0.36);
+        rockets.push(new Rocket(tx, ty));
+      }
+
+      for (let i = rockets.length - 1; i >= 0; i--) {
+        if (!rockets[i].update()) {
+          rockets.splice(i, 1);
+        } else {
+          rockets[i].draw();
+        }
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        if (!particles[i].update()) {
+          particles.splice(i, 1);
+        } else {
+          particles[i].draw();
+        }
+      }
+
+      requestAnimationFrame(animateFireworks);
+    }
+
+    // Initial celebratory burst on load
+    setTimeout(() => launchBurst(cw * 0.32, ch * 0.28, false), 250);
+    setTimeout(() => launchBurst(cw * 0.68, ch * 0.24, true), 650);
+    requestAnimationFrame(animateFireworks);
+  </script>
+</body>
+</html>
